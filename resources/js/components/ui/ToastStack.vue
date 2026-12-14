@@ -1,4 +1,5 @@
 <script setup>
+import { AlertCircle, CheckCircle2, Info, X } from 'lucide-vue-next';
 import { useUiStore } from '../../stores/ui';
 
 const uiStore = useUiStore();
@@ -15,16 +16,16 @@ const toneClass = (type) => {
     return 'jt-toast-info';
 };
 
-const toneIcon = (type) => {
+const toneIconComponent = (type) => {
     if (type === 'success') {
-        return '✓';
+        return CheckCircle2;
     }
 
     if (type === 'error') {
-        return '!';
+        return AlertCircle;
     }
 
-    return 'i';
+    return Info;
 };
 </script>
 
@@ -46,9 +47,9 @@ const toneIcon = (type) => {
                 <div class="flex min-w-0 flex-1 items-center gap-2.5">
                     <span
                         aria-hidden="true"
-                        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-white/60 text-xs font-bold leading-none"
+                        class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/70"
                     >
-                        {{ toneIcon(toast.type) }}
+                        <component :is="toneIconComponent(toast.type)" class="h-4 w-4" />
                     </span>
                     <p class="min-w-0 flex-1 break-words text-sm font-medium">
                         {{ toast.message }}
@@ -60,7 +61,7 @@ const toneIcon = (type) => {
                     aria-label="ปิดการแจ้งเตือน"
                     @click="uiStore.removeToast(toast.id)"
                 >
-                    <span aria-hidden="true">&times;</span>
+                    <X class="h-4 w-4" aria-hidden="true" />
                 </button>
             </div>
         </TransitionGroup>

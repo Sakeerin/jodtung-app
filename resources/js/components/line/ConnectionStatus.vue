@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue';
+import { useUiStore } from '../../stores/ui';
 import { formatThaiDateTime } from '../../utils/date';
 
 const props = defineProps({
@@ -14,6 +15,7 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['disconnect']);
+const uiStore = useUiStore();
 
 const formattedConnectedAt = computed(() => {
     if (!props.status?.connected_at) {
@@ -24,12 +26,19 @@ const formattedConnectedAt = computed(() => {
     return formatted && formatted !== '-' ? formatted : '';
 });
 
-const handleDisconnect = () => {
+const handleDisconnect = async () => {
     if (props.loading) {
         return;
     }
 
-    if (window.confirm('ต้องการยกเลิกการเชื่อมต่อบัญชี LINE ใช่หรือไม่?')) {
+    const confirmed = await uiStore.confirm({
+        title: 'ยกเลิกการเชื่อมต่อ LINE?',
+        message: 'คุณจะไม่สามารถจดรายรับ-รายจ่ายผ่านแชท LINE ได้จนกว่าจะเชื่อมต่อใหม่',
+        confirmLabel: 'ยกเลิกการเชื่อมต่อ',
+        tone: 'danger',
+    });
+
+    if (confirmed) {
         emit('disconnect');
     }
 };

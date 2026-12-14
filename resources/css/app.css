@@ -65,7 +65,7 @@
 
     @media (min-width: 768px) {
         .jt-shell {
-            padding: 2rem 1.5rem calc(6rem + env(safe-area-inset-bottom, 0px));
+            padding: 1.5rem 1.5rem 2.5rem;
         }
     }
 
@@ -74,6 +74,26 @@
         border: 1px solid #cfe2ce;
         border-radius: 1rem;
         box-shadow: 0 10px 25px -18px rgba(23, 61, 45, 0.55);
+    }
+
+    .jt-card-hero {
+        background: linear-gradient(135deg, #1b5e47 0%, #1f6a52 55%, #277d61 100%);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 1.25rem;
+        box-shadow: 0 16px 32px -18px rgba(20, 68, 52, 0.65);
+    }
+
+    .jt-card-subtle {
+        background: #f3f9f2;
+        border: 1px solid #d9ead8;
+        border-radius: 1rem;
+    }
+
+    .jt-skeleton {
+        background: linear-gradient(90deg, #e2efe2 25%, #edf6ed 50%, #e2efe2 75%);
+        background-size: 200% 100%;
+        animation: jt-shimmer 1.6s ease-in-out infinite;
     }
 
     .jt-money {
@@ -252,6 +272,54 @@
 .toast-leave-to {
     opacity: 0;
     transform: translateY(-10px) scale(0.97);
+}
+
+.page-fade-enter-active,
+.page-fade-leave-active {
+    transition: opacity 140ms ease, transform 140ms ease;
+}
+
+.page-fade-enter-from,
+.page-fade-leave-to {
+    opacity: 0;
+    transform: translateY(4px);
+}
+
+.sheet-backdrop-enter-active,
+.sheet-backdrop-leave-active {
+    transition: opacity 0.2s ease;
+}
+
+.sheet-backdrop-enter-from,
+.sheet-backdrop-leave-to {
+    opacity: 0;
+}
+
+.sheet-panel-enter-active,
+.sheet-panel-leave-active {
+    transition: opacity 0.22s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sheet-panel-enter-from,
+.sheet-panel-leave-to {
+    opacity: 0;
+    transform: translateY(18px);
+}
+
+@media (min-width: 768px) {
+    .sheet-panel-enter-from,
+    .sheet-panel-leave-to {
+        transform: translateY(8px) scale(0.98);
+    }
+}
+
+@keyframes jt-shimmer {
+    0% {
+        background-position: 200% 0;
+    }
+    100% {
+        background-position: -200% 0;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {

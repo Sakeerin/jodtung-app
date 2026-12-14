@@ -1,216 +1,368 @@
 <script setup>
-import { onMounted, ref, watch } from 'vue';
-import { listCategoriesApi } from '../api/category';
-import TransactionForm from '../components/transactions/TransactionForm.vue';
+import { computed, onMounted, ref, watch } from 'vue';
+import { Plus, ReceiptText, Search, X } from 'lucide-vue-next';
+import PeriodFilter from '../components/dashboard/PeriodFilter.vue';
 import TransactionItem from '../components/transactions/TransactionItem.vue';
+import BaseButton from '../components/ui/BaseButton.vue';
+import EmptyState from '../components/ui/EmptyState.vue';
+import SkeletonBlock from '../components/ui/SkeletonBlock.vue';
+import { useCurrency } from '../composables/useCurrency';
+import { useCategoryStore } from '../stores/category';
 import { useTransactionStore } from '../stores/transaction';
 import { useUiStore } from '../stores/ui';
+import { formatThaiDate, getTodayLocalISO, toDateInputValue } from '../utils/date';
 
 const transactionStore = useTransactionStore();
+const categoryStore = useCategoryStore();
 const uiStore = useUiStore();
+const { formatCurrency, formatSignedCurrency } = useCurrency();
 
-const formRef = ref(null);
-const categories = ref({ income: [], expense: [] });
 const period = ref('summary_month');
-const editingTransaction = ref(null);
-const submitting = ref(false);
-const formErrors = ref({});
+const typeFilter = ref('all');
+const categoryFilter = ref('');
+const searchQuery = ref('');
 
-const extractFieldErrors = (error) => {
-    const rawErrors = error?.response?.data?.errors;
-    if (!rawErrors || typeof rawErrors !== 'object') {
-        return {};
+const todayISO = getTodayLocalISO();
+const yesterdayISO = (() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return toDateInputValue(d);
+})();
+
+const allCategories = computed(() => {
+    if (Array.isArray(categoryStore.categories)) {
+        return categoryStore.categories;
     }
+    const expense = categoryStore.categories?.expense ?? [];
+    const income = categoryStore.categories?.income ?? [];
+    return [...expense, ...income];
+});
 
-    return Object.fromEntries(
-        Object.entries(rawErrors).map(([key, messages]) => [
-            key,
-            Array.isArray(messages) ? messages[0] : String(messages),
-        ]),
+const categoryOptions = computed(() => {
+    if (typeFilter.value === 'all') {
+        return allCategories.value;
+    }
+    if (typeof categoryStore.getByType === 'function' && Array.isArray(categoryStore.categories)) {
+        return categoryStore.getByType(typeFilter.value);
+    }
+    return allCategories.value.filter((category) => category.type === typeFilter.value);
+});
+
+watch(typeFilter, () => {
+    if (!categoryFilter.value) {
+        return;
+    }
+    const stillValid = categoryOptions.value.some(
+        (category) => String(category.id) === String(categoryFilter.value),
     );
+    if (!stillValid) {
+        categoryFilter.value = '';
+    }
+});
+
+const hasActiveLocalFilters = computed(
+    () =>
+        typeFilter.value !== 'all' ||
+        categoryFilter.value !== '' ||
+        searchQuery.value.trim() !== '',
+);
+
+const filteredTransactions = computed(() => {
+    const query = searchQuery.value.trim().toLowerCase();
+
+    return transactionStore.transactions.filter((tx) => {
+        if (typeFilter.value !== 'all' && tx.type !== typeFilter.value) {
+            return false;
+        }
+        if (categoryFilter.value && String(tx.category_id) !== String(categoryFilter.value)) {
+            return false;
+        }
+        if (query) {
+            const noteMatch = (tx.note || '').toLowerCase().includes(query);
+            const categoryMatch = (tx.category?.name || '').toLowerCase().includes(query);
+            if (!noteMatch && !categoryMatch) {
+                return false;
+            }
+        }
+        return true;
+    });
+});
+
+const formatGroupDateLabel = (dateKey) => {
+    if (!dateKey) {
+        return 'ไม่ระบุวันที่';
+    }
+    const fullThai = formatThaiDate(dateKey);
+    const shortThai = fullThai.replace(/\s+\d{4}$/, '');
+    if (dateKey === todayISO) {
+        return `วันนี้ · ${shortThai}`;
+    }
+    if (dateKey === yesterdayISO) {
+        return `เมื่อวาน · ${shortThai}`;
+    }
+    return fullThai;
 };
 
-const fetchPageData = async (page = 1) => {
+const groupedTransactions = computed(() => {
+    const groups = new Map();
+
+    for (const tx of filteredTransactions.value) {
+        const key = toDateInputValue(tx.transaction_date) || 'unknown';
+        if (!groups.has(key)) {
+            groups.set(key, {
+                dateKey: key,
+                label: key === 'unknown' ? 'ไม่ระบุวันที่' : formatGroupDateLabel(key),
+                items: [],
+                net: 0,
+            });
+        }
+        const group = groups.get(key);
+        group.items.push(tx);
+        const amount = Number(tx.amount) || 0;
+        group.net += tx.type === 'income' ? amount : -amount;
+    }
+
+    return Array.from(groups.values());
+});
+
+const formatDailyNet = (net) => {
+    if (net === 0) {
+        return formatCurrency(0);
+    }
+    return formatSignedCurrency(Math.abs(net), net > 0 ? 'income' : 'expense');
+};
+
+const fetchPageData = async (page = 1, shouldScrollTop = false) => {
     await transactionStore.fetchTransactions({ period: period.value, page });
-};
-
-const onStartEdit = (transaction) => {
-    formErrors.value = {};
-    editingTransaction.value = transaction;
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-};
-
-const onCancelEdit = () => {
-    formErrors.value = {};
-    editingTransaction.value = null;
-};
-
-const submitTransaction = async (payload) => {
-    if (submitting.value) {
-        return;
-    }
-
-    submitting.value = true;
-    formErrors.value = {};
-
-    try {
-        if (editingTransaction.value) {
-            await transactionStore.updateTransaction(editingTransaction.value.id, payload);
-            uiStore.toastSuccess('แก้ไขรายการสำเร็จ');
-            editingTransaction.value = null;
-        } else {
-            await transactionStore.createTransaction(payload);
-            uiStore.toastSuccess('เพิ่มรายการสำเร็จ');
-            formRef.value?.resetForm();
-        }
-
-        await fetchPageData(transactionStore.pagination.current_page || 1);
-    } catch (error) {
-        if (error.response?.status === 422) {
-            formErrors.value = extractFieldErrors(error);
-        }
-        uiStore.toastError(error.response?.data?.message || error.userMessage || 'ไม่สามารถบันทึกรายการได้');
-    } finally {
-        submitting.value = false;
+    if (shouldScrollTop) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 };
 
-const deleteTransaction = async (transaction) => {
-    if (!window.confirm('ต้องการลบรายการนี้ใช่หรือไม่?')) {
-        return;
-    }
-
-    const currentPage = transactionStore.pagination.current_page || 1;
-    const remainingAfterDelete = transactionStore.transactions.length - 1;
-
-    try {
-        await transactionStore.deleteTransaction(transaction.id);
-
-        if (editingTransaction.value?.id === transaction.id) {
-            editingTransaction.value = null;
-            formErrors.value = {};
-        }
-
-        const targetPage = currentPage > 1 && remainingAfterDelete <= 0 ? currentPage - 1 : currentPage;
-        await fetchPageData(targetPage);
-
-        if (transactionStore.transactions.length === 0 && transactionStore.pagination.current_page > 1) {
-            await fetchPageData(transactionStore.pagination.current_page - 1);
-        }
-
-        uiStore.toastSuccess('ลบรายการสำเร็จ');
-    } catch (error) {
-        uiStore.toastError(error.response?.data?.message || error.userMessage || 'ไม่สามารถลบรายการได้');
-    }
+const handlePeriodChange = () => {
+    fetchPageData(1);
 };
 
-watch(period, () => fetchPageData(1));
+const resetFilters = () => {
+    typeFilter.value = 'all';
+    categoryFilter.value = '';
+    searchQuery.value = '';
+};
 
 onMounted(async () => {
-    const [categoriesResult] = await Promise.allSettled([listCategoriesApi(), fetchPageData(1)]);
-
-    if (categoriesResult.status === 'fulfilled' && categoriesResult.value?.data) {
-        categories.value = categoriesResult.value.data;
-    } else if (categoriesResult.status === 'rejected') {
-        uiStore.toastError('ไม่สามารถโหลดหมวดหมู่ได้ กรุณาลองใหม่อีกครั้ง');
-    }
+    await Promise.allSettled([categoryStore.fetchCategories(), fetchPageData(1)]);
 });
 </script>
 
 <template>
-    <section>
-        <div class="jt-card mb-4 p-3">
-            <label for="history-period" class="mb-1 block text-sm font-medium">ช่วงเวลา</label>
-            <select id="history-period" v-model="period" class="jt-select">
-                <option value="summary_today">วันนี้</option>
-                <option value="summary_week">สัปดาห์นี้</option>
-                <option value="summary_month">เดือนนี้</option>
-                <option value="summary_all">ทั้งหมด</option>
-            </select>
+    <section class="space-y-4">
+        <!-- Header Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+                <h1 class="text-lg font-bold text-ink sm:text-xl">ประวัติรายการ</h1>
+                <span
+                    class="jt-money rounded-full bg-emerald-100/80 px-2.5 py-0.5 text-xs font-semibold text-moss"
+                >
+                    {{ transactionStore.pagination.total }} รายการ
+                </span>
+            </div>
+
+            <BaseButton size="sm" @click="uiStore.openQuickAdd()">
+                <Plus class="h-4 w-4" aria-hidden="true" />
+                <span>จดรายการ</span>
+            </BaseButton>
         </div>
 
-        <TransactionForm
-            ref="formRef"
-            :categories="categories"
-            :initial-value="editingTransaction"
-            :submitting="submitting"
-            :errors="formErrors"
-            @submit="submitTransaction"
-            @cancel="onCancelEdit"
-        />
+        <!-- Unified Discovery & Filter Bar -->
+        <div>
+            <PeriodFilter v-model="period" @update:model-value="handlePeriodChange" />
 
-        <div v-if="transactionStore.loading" role="status" class="space-y-3">
-            <div v-for="n in 3" :key="n" class="jt-card animate-pulse p-4">
-                <div class="flex items-start justify-between gap-3">
-                    <div class="flex-1 space-y-2">
-                        <div class="h-4 w-36 rounded bg-emerald-100" />
-                        <div class="h-3 w-48 rounded bg-emerald-50" />
-                        <div class="h-3 w-24 rounded bg-emerald-50" />
+            <div class="jt-card space-y-2.5 p-3">
+                <div class="flex flex-wrap items-center gap-2">
+                    <div
+                        role="tablist"
+                        aria-label="กรองประเภทรายการ"
+                        class="inline-flex rounded-xl border border-emerald-950/10 bg-paper p-0.5"
+                    >
+                        <button
+                            v-for="tab in [
+                                { label: 'ทั้งหมด', value: 'all' },
+                                { label: 'รายจ่าย', value: 'expense' },
+                                { label: 'รายรับ', value: 'income' },
+                            ]"
+                            :key="tab.value"
+                            role="tab"
+                            type="button"
+                            :aria-selected="typeFilter === tab.value"
+                            class="min-h-[34px] rounded-lg px-2.5 text-xs font-semibold transition-all sm:px-3"
+                            :class="
+                                typeFilter === tab.value
+                                    ? 'bg-moss text-white shadow-xs'
+                                    : 'text-muted hover:text-ink'
+                            "
+                            @click="typeFilter = tab.value"
+                        >
+                            {{ tab.label }}
+                        </button>
                     </div>
-                    <div class="h-6 w-24 rounded bg-emerald-100" />
+
+                    <select
+                        v-model="categoryFilter"
+                        aria-label="กรองหมวดหมู่"
+                        class="jt-select min-h-[38px] flex-1 py-1.5 text-xs sm:max-w-[210px] sm:text-sm"
+                    >
+                        <option value="">ทุกหมวดหมู่</option>
+                        <option
+                            v-for="category in categoryOptions"
+                            :key="category.id"
+                            :value="category.id"
+                        >
+                            {{ category.emoji }} {{ category.name }}
+                        </option>
+                    </select>
+                </div>
+
+                <div class="relative">
+                    <Search
+                        class="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
+                        aria-hidden="true"
+                    />
+                    <input
+                        v-model="searchQuery"
+                        type="search"
+                        aria-label="ค้นหารายการ"
+                        placeholder="ค้นหาหมายเหตุ หรือชื่อหมวดหมู่..."
+                        class="jt-input min-h-[40px] py-1.5 pr-9 pl-9 text-sm"
+                    >
+                    <button
+                        v-if="searchQuery"
+                        type="button"
+                        aria-label="ล้างคำค้นหา"
+                        class="absolute top-1/2 right-2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-muted hover:bg-emerald-50 hover:text-ink"
+                        @click="searchQuery = ''"
+                    >
+                        <X class="h-4 w-4" aria-hidden="true" />
+                    </button>
                 </div>
             </div>
+        </div>
+
+        <!-- Loading State -->
+        <div v-if="transactionStore.loading" role="status" class="space-y-2.5">
+            <SkeletonBlock v-for="n in 5" :key="n" height="4.25rem" rounded="1rem" />
             <p class="sr-only">กำลังโหลดรายการ...</p>
         </div>
 
+        <!-- Error State -->
         <div
             v-else-if="transactionStore.error && !transactionStore.transactions.length"
             role="alert"
-            class="jt-card p-4 text-sm"
+            class="jt-card p-5 text-sm"
         >
-            <p class="font-medium text-expense">โหลดรายการไม่สำเร็จ</p>
+            <p class="font-semibold text-expense">โหลดรายการไม่สำเร็จ</p>
             <p class="mt-1 text-muted">{{ transactionStore.error }}</p>
-            <button
-                type="button"
-                class="jt-button jt-button-outline mt-3 text-sm"
+            <BaseButton
+                class="mt-3"
+                variant="secondary"
+                size="sm"
                 @click="fetchPageData(transactionStore.pagination.current_page || 1)"
             >
                 ลองใหม่อีกครั้ง
-            </button>
+            </BaseButton>
         </div>
 
-        <section v-else class="space-y-3">
-            <TransactionItem
-                v-for="transaction in transactionStore.transactions"
-                :key="transaction.id"
-                :transaction="transaction"
-                @edit="onStartEdit"
-                @delete="deleteTransaction"
-            />
+        <!-- Date-Grouped Transaction List -->
+        <div v-else-if="groupedTransactions.length" class="space-y-4">
+            <div v-for="group in groupedTransactions" :key="group.dateKey">
+                <div
+                    class="sticky top-[57px] z-10 mb-1.5 flex items-center justify-between gap-2 rounded-lg bg-paper/90 px-2 py-1 text-xs font-semibold backdrop-blur-xs"
+                >
+                    <span class="text-muted">{{ group.label }}</span>
+                    <span
+                        class="jt-money"
+                        :class="
+                            group.net > 0
+                                ? 'text-income'
+                                : group.net < 0
+                                  ? 'text-expense'
+                                  : 'text-muted'
+                        "
+                    >
+                        {{ formatDailyNet(group.net) }}
+                    </span>
+                </div>
 
-            <div v-if="!transactionStore.transactions.length" class="jt-card p-6 text-center text-sm text-muted">
-                ยังไม่มีรายการในช่วงเวลานี้
+                <div class="jt-card divide-y divide-emerald-950/10 overflow-hidden">
+                    <TransactionItem
+                        v-for="transaction in group.items"
+                        :key="transaction.id"
+                        :transaction="transaction"
+                        @edit="uiStore.openQuickAdd(transaction)"
+                    />
+                </div>
             </div>
-        </section>
+        </div>
 
+        <!-- Empty State -->
+        <EmptyState
+            v-else
+            :title="
+                hasActiveLocalFilters && transactionStore.transactions.length
+                    ? 'ไม่พบรายการที่ตรงกับตัวกรอง'
+                    : 'ยังไม่มีรายการในช่วงเวลานี้'
+            "
+            :description="
+                hasActiveLocalFilters && transactionStore.transactions.length
+                    ? 'ลองเปลี่ยนคำค้นหา ประเภท หรือหมวดหมู่ที่เลือก'
+                    : 'เริ่มจดรายรับ-รายจ่ายได้เลย ทั้งบนเว็บและผ่านแชท LINE'
+            "
+            :action-label="
+                hasActiveLocalFilters && transactionStore.transactions.length
+                    ? 'ล้างตัวกรอง'
+                    : '+ จดรายการแรกเลย'
+            "
+            @action="
+                hasActiveLocalFilters && transactionStore.transactions.length
+                    ? resetFilters()
+                    : uiStore.openQuickAdd()
+            "
+        >
+            <template #icon>
+                <ReceiptText class="h-7 w-7 text-moss/60" aria-hidden="true" />
+            </template>
+        </EmptyState>
+
+        <!-- Pagination -->
         <div
             v-if="transactionStore.pagination.last_page > 1"
-            class="mt-4 flex items-center justify-between gap-2"
+            class="flex items-center justify-between gap-2 pt-1"
         >
-            <button
-                class="jt-button jt-button-outline"
-                type="button"
+            <BaseButton
+                variant="secondary"
+                size="sm"
                 :disabled="transactionStore.loading || transactionStore.pagination.current_page <= 1"
-                @click="fetchPageData(transactionStore.pagination.current_page - 1)"
+                @click="fetchPageData(transactionStore.pagination.current_page - 1, true)"
             >
                 ก่อนหน้า
-            </button>
+            </BaseButton>
 
             <p class="jt-money text-sm text-muted">
-                หน้า {{ transactionStore.pagination.current_page }} / {{ transactionStore.pagination.last_page }}
+                หน้า {{ transactionStore.pagination.current_page }} /
+                {{ transactionStore.pagination.last_page }}
             </p>
 
-            <button
-                class="jt-button jt-button-outline"
-                type="button"
+            <BaseButton
+                variant="secondary"
+                size="sm"
                 :disabled="
                     transactionStore.loading ||
-                    transactionStore.pagination.current_page >= transactionStore.pagination.last_page
+                    transactionStore.pagination.current_page >=
+                        transactionStore.pagination.last_page
                 "
-                @click="fetchPageData(transactionStore.pagination.current_page + 1)"
+                @click="fetchPageData(transactionStore.pagination.current_page + 1, true)"
             >
                 ถัดไป
-            </button>
+            </BaseButton>
         </div>
     </section>
 </template>

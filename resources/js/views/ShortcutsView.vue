@@ -1,16 +1,17 @@
 <script setup>
 import { onMounted, ref } from 'vue';
-import { listCategoriesApi } from '../api/category';
 import ShortcutForm from '../components/shortcuts/ShortcutForm.vue';
 import ShortcutList from '../components/shortcuts/ShortcutList.vue';
+import SkeletonBlock from '../components/ui/SkeletonBlock.vue';
+import { useCategoryStore } from '../stores/category';
 import { useShortcutStore } from '../stores/shortcut';
 import { useUiStore } from '../stores/ui';
 
+const categoryStore = useCategoryStore();
 const shortcutStore = useShortcutStore();
 const uiStore = useUiStore();
 
 const formRef = ref(null);
-const categories = ref({ income: [], expense: [] });
 const editingShortcut = ref(null);
 const loading = ref(true);
 const submitting = ref(false);
@@ -35,13 +36,9 @@ const fetchPageData = async () => {
 
     try {
         const [categoriesResult, shortcutsResult] = await Promise.allSettled([
-            listCategoriesApi(),
+            categoryStore.fetchCategories(),
             shortcutStore.fetchShortcuts(),
         ]);
-
-        if (categoriesResult.status === 'fulfilled' && categoriesResult.value?.data) {
-            categories.value = categoriesResult.value.data;
-        }
 
         if (categoriesResult.status === 'rejected' || shortcutsResult.status === 'rejected') {
             uiStore.toastError('ไม่สามารถโหลดข้อมูลคำสั่งลัดได้ครบถ้วน กรุณาลองใหม่อีกครั้ง');
@@ -100,7 +97,14 @@ const onCreateOrUpdate = async (payload) => {
 };
 
 const onDelete = async (shortcut) => {
-    if (!window.confirm('ต้องการลบคำสั่งลัดนี้ใช่หรือไม่?')) {
+    const confirmed = await uiStore.confirm({
+        title: 'ลบคำสั่งลัดนี้?',
+        message: 'ต้องการลบคำสั่งลัดนี้ใช่หรือไม่?',
+        confirmLabel: 'ลบคำสั่งลัด',
+        tone: 'danger',
+    });
+
+    if (!confirmed) {
         return;
     }
 
@@ -128,20 +132,43 @@ onMounted(fetchPageData);
 
 <template>
     <section>
-        <ShortcutForm
-            ref="formRef"
-            :categories="categories"
-            :initial-value="editingShortcut"
-            :submitting="submitting"
-            :errors="formErrors"
-            @submit="onCreateOrUpdate"
-            @cancel="onCancelEdit"
-        />
-        <ShortcutList
-            :shortcuts="shortcutStore.shortcuts"
-            :loading="loading || shortcutStore.loading"
-            @edit="onStartEdit"
-            @delete="onDelete"
-        />
+        <div
+            v-if="loading && !shortcutStore.shortcuts.length"
+            role="status"
+            aria-live="polite"
+            class="space-y-4"
+        >
+            <div class="jt-card space-y-3 p-4">
+                <SkeletonBlock class="h-6 w-40" />
+                <div class="jt-grid md:grid-cols-2">
+                    <SkeletonBlock class="h-11 w-full" />
+                    <SkeletonBlock class="h-11 w-full" />
+                </div>
+                <SkeletonBlock class="h-11 w-32" />
+            </div>
+            <div class="jt-card space-y-3 p-4">
+                <SkeletonBlock class="h-6 w-36" />
+                <SkeletonBlock v-for="n in 3" :key="n" class="h-20 w-full" />
+            </div>
+            <p class="sr-only">กำลังโหลดคำสั่งลัด...</p>
+        </div>
+
+        <template v-else>
+            <ShortcutForm
+                ref="formRef"
+                :categories="categoryStore.categories"
+                :initial-value="editingShortcut"
+                :submitting="submitting"
+                :errors="formErrors"
+                @submit="onCreateOrUpdate"
+                @cancel="onCancelEdit"
+            />
+            <ShortcutList
+                :shortcuts="shortcutStore.shortcuts"
+                :loading="loading || shortcutStore.loading"
+                @edit="onStartEdit"
+                @delete="onDelete"
+            />
+        </template>
     </section>
 </template>

@@ -3,6 +3,8 @@ import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import AppHeader from './components/layout/AppHeader.vue';
 import BottomNav from './components/layout/BottomNav.vue';
+import QuickAddTransactionSheet from './components/transactions/QuickAddTransactionSheet.vue';
+import ConfirmDialog from './components/ui/ConfirmDialog.vue';
 import ToastStack from './components/ui/ToastStack.vue';
 import { useAuthStore } from './stores/auth';
 
@@ -18,13 +20,14 @@ router.isReady().finally(() => {
 const isBootstrapping = computed(
     () => Boolean(authStore.token) && (!authStore.userFetchAttempted || !routerReady.value),
 );
-const showNavigation = computed(() => !isBootstrapping.value && route.meta.requiresAuth === true);
+const showChrome = computed(() => !isBootstrapping.value && route.meta.requiresAuth === true);
 </script>
 
 <template>
     <div class="jt-shell">
         <ToastStack />
-        <AppHeader v-if="showNavigation" />
+        <ConfirmDialog />
+        <AppHeader v-if="showChrome" />
         <main>
             <div
                 v-if="isBootstrapping"
@@ -40,8 +43,13 @@ const showNavigation = computed(() => !isBootstrapping.value && route.meta.requi
                     <p class="text-sm font-medium text-muted">กำลังเตรียมข้อมูล...</p>
                 </div>
             </div>
-            <router-view v-else />
+            <router-view v-else v-slot="{ Component }">
+                <Transition name="page-fade" mode="out-in">
+                    <component :is="Component" />
+                </Transition>
+            </router-view>
         </main>
-        <BottomNav v-if="showNavigation" />
+        <BottomNav v-if="showChrome" />
+        <QuickAddTransactionSheet v-if="showChrome" />
     </div>
 </template>

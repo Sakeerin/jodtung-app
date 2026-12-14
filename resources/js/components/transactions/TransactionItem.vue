@@ -1,6 +1,6 @@
 <script setup>
+import { ChevronRight } from 'lucide-vue-next';
 import { useCurrency } from '../../composables/useCurrency';
-import { formatThaiDate } from '../../utils/date';
 
 defineProps({
     transaction: {
@@ -9,49 +9,49 @@ defineProps({
     },
 });
 
-const emit = defineEmits(['edit', 'delete']);
+const emit = defineEmits(['edit']);
 const { formatSignedCurrency } = useCurrency();
 </script>
 
 <template>
-    <article class="jt-card p-4">
-        <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0 flex-1">
-                <p class="truncate font-medium">
-                    {{ transaction.category?.emoji ? `${transaction.category.emoji} ` : '' }}{{ transaction.category?.name ?? 'ไม่ระบุหมวดหมู่' }}
+    <button
+        type="button"
+        class="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-emerald-50/50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-moss"
+        @click="emit('edit', transaction)"
+    >
+        <span
+            class="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-lg"
+            aria-hidden="true"
+        >
+            {{ transaction.category?.emoji || '🧾' }}
+        </span>
+
+        <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1.5">
+                <p class="truncate text-sm font-semibold text-ink sm:text-base">
+                    {{ transaction.category?.name ?? 'ไม่ระบุหมวดหมู่' }}
                 </p>
-                <p class="mt-0.5 break-words text-sm text-muted">
-                    {{ transaction.note || 'ไม่มีหมายเหตุ' }}
-                </p>
-                <p class="mt-1 text-xs text-muted">
-                    {{ formatThaiDate(transaction.transaction_date) }}
-                </p>
+                <span
+                    v-if="transaction.source === 'line'"
+                    class="shrink-0 rounded-full bg-line/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-emerald-800"
+                >
+                    LINE
+                </span>
             </div>
 
-            <div class="shrink-0 text-right">
-                <p
-                    class="jt-money text-lg font-semibold"
-                    :class="transaction.type === 'income' ? 'text-income' : 'text-expense'"
-                >
-                    {{ formatSignedCurrency(transaction.amount, transaction.type) }}
-                </p>
-                <div class="mt-2 flex justify-end gap-2">
-                    <button
-                        class="jt-button jt-button-outline text-sm"
-                        type="button"
-                        @click="emit('edit', transaction)"
-                    >
-                        แก้ไข
-                    </button>
-                    <button
-                        class="jt-button border border-red-200 bg-red-50 text-sm text-expense"
-                        type="button"
-                        @click="emit('delete', transaction)"
-                    >
-                        ลบ
-                    </button>
-                </div>
-            </div>
+            <p v-if="transaction.note" class="mt-0.5 truncate text-xs text-muted sm:text-sm">
+                {{ transaction.note }}
+            </p>
         </div>
-    </article>
+
+        <div class="flex shrink-0 items-center gap-1">
+            <p
+                class="jt-money text-sm font-bold sm:text-base"
+                :class="transaction.type === 'income' ? 'text-income' : 'text-expense'"
+            >
+                {{ formatSignedCurrency(transaction.amount, transaction.type) }}
+            </p>
+            <ChevronRight class="h-4 w-4 text-muted/60" aria-hidden="true" />
+        </div>
+    </button>
 </template>

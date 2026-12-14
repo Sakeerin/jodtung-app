@@ -7,6 +7,7 @@ import {
     logoutApi,
     registerApi,
 } from '../api/auth';
+import { useCategoryStore } from './category';
 import { useDashboardStore } from './dashboard';
 import { useShortcutStore } from './shortcut';
 import { useTransactionStore } from './transaction';
@@ -50,6 +51,7 @@ export const useAuthStore = defineStore('auth', () => {
         useDashboardStore().resetState();
         useTransactionStore().resetState();
         useShortcutStore().resetState();
+        useCategoryStore().resetState();
     };
 
     const clearSession = () => {

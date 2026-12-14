@@ -83,6 +83,67 @@ export const useUiStore = defineStore('ui', () => {
     const toastError = (message, timeout) => pushToast({ type: 'error', message, timeout });
     const toastInfo = (message, timeout) => pushToast({ type: 'info', message, timeout });
 
+    const quickAddOpen = ref(false);
+    const editingTransaction = ref(null);
+
+    const openQuickAdd = (transaction = null) => {
+        editingTransaction.value = transaction;
+        quickAddOpen.value = true;
+    };
+
+    const closeQuickAdd = () => {
+        quickAddOpen.value = false;
+        editingTransaction.value = null;
+    };
+
+    const confirmDialog = ref({
+        open: false,
+        title: '',
+        message: '',
+        confirmLabel: 'ยืนยัน',
+        cancelLabel: 'ยกเลิก',
+        tone: 'danger',
+    });
+
+    let confirmResolver = null;
+
+    const confirm = ({
+        title,
+        message = '',
+        confirmLabel = 'ยืนยัน',
+        cancelLabel = 'ยกเลิก',
+        tone = 'danger',
+    }) => {
+        if (confirmResolver) {
+            const previousResolve = confirmResolver;
+            confirmResolver = null;
+            previousResolve(false);
+        }
+
+        confirmDialog.value = {
+            open: true,
+            title: title ?? '',
+            message,
+            confirmLabel,
+            cancelLabel,
+            tone,
+        };
+
+        return new Promise((resolve) => {
+            confirmResolver = resolve;
+        });
+    };
+
+    const resolveConfirm = (result) => {
+        confirmDialog.value.open = false;
+
+        if (confirmResolver) {
+            const resolve = confirmResolver;
+            confirmResolver = null;
+            resolve(Boolean(result));
+        }
+    };
+
     return {
         toasts,
         removeToast,
@@ -90,5 +151,12 @@ export const useUiStore = defineStore('ui', () => {
         toastSuccess,
         toastError,
         toastInfo,
+        quickAddOpen,
+        editingTransaction,
+        openQuickAdd,
+        closeQuickAdd,
+        confirmDialog,
+        confirm,
+        resolveConfirm,
     };
 });
