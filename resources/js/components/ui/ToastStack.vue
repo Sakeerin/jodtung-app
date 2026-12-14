@@ -14,19 +14,54 @@ const toneClass = (type) => {
 
     return 'jt-toast-info';
 };
+
+const toneIcon = (type) => {
+    if (type === 'success') {
+        return '✓';
+    }
+
+    if (type === 'error') {
+        return '!';
+    }
+
+    return 'i';
+};
 </script>
 
 <template>
-    <div class="jt-toast-wrap pointer-events-none fixed inset-x-0 top-3 z-50 mx-auto w-full max-w-xl px-3">
+    <div
+        class="jt-toast-wrap pointer-events-none fixed inset-x-0 top-0 z-50 mx-auto w-full max-w-xl px-3"
+        style="padding-top: max(0.75rem, calc(env(safe-area-inset-top, 0px) + 0.5rem))"
+    >
         <TransitionGroup name="toast" tag="div" class="space-y-2">
             <div
                 v-for="toast in uiStore.toasts"
                 :key="toast.id"
                 class="jt-toast pointer-events-auto"
                 :class="toneClass(toast.type)"
+                :role="toast.type === 'error' ? 'alert' : 'status'"
+                :aria-live="toast.type === 'error' ? 'assertive' : 'polite'"
+                aria-atomic="true"
             >
-                <p class="text-sm font-medium">{{ toast.message }}</p>
-                <button type="button" class="jt-toast-close" @click="uiStore.removeToast(toast.id)">x</button>
+                <div class="flex min-w-0 flex-1 items-center gap-2.5">
+                    <span
+                        aria-hidden="true"
+                        class="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current/30 bg-white/60 text-xs font-bold leading-none"
+                    >
+                        {{ toneIcon(toast.type) }}
+                    </span>
+                    <p class="min-w-0 flex-1 break-words text-sm font-medium">
+                        {{ toast.message }}
+                    </p>
+                </div>
+                <button
+                    type="button"
+                    class="jt-toast-close min-h-11 min-w-11"
+                    aria-label="ปิดการแจ้งเตือน"
+                    @click="uiStore.removeToast(toast.id)"
+                >
+                    <span aria-hidden="true">&times;</span>
+                </button>
             </div>
         </TransitionGroup>
     </div>

@@ -6,22 +6,35 @@ import {
     listTransactionsApi,
     updateTransactionApi,
 } from '../api/transaction';
+import { useUiStore } from './ui';
+
+const createDefaultPagination = () => ({
+    current_page: 1,
+    last_page: 1,
+    per_page: 20,
+    total: 0,
+});
 
 export const useTransactionStore = defineStore('transaction', () => {
     const transactions = ref([]);
-    const pagination = ref({
-        current_page: 1,
-        last_page: 1,
-        per_page: 20,
-        total: 0,
-    });
+    const pagination = ref(createDefaultPagination());
     const loading = ref(false);
+    const error = ref(null);
+
+    let latestRequestId = 0;
 
     const fetchTransactions = async (params = {}) => {
+        const requestId = ++latestRequestId;
         loading.value = true;
+        error.value = null;
 
         try {
             const { data } = await listTransactionsApi(params);
+
+            if (requestId !== latestRequestId) {
+                return;
+            }
+
             transactions.value = data.data;
             pagination.value = {
                 current_page: data.current_page,
@@ -29,8 +42,24 @@ export const useTransactionStore = defineStore('transaction', () => {
                 per_page: data.per_page,
                 total: data.total,
             };
+        } catch (err) {
+            if (requestId !== latestRequestId) {
+                return;
+            }
+
+            const message =
+                err.response?.data?.message ||
+                err.userMessage ||
+                'ไม่สามารถโหลดรายการย้อนหลังได้';
+            error.value = message;
+
+            if (err.response?.status !== 401) {
+                useUiStore().toastError(message);
+            }
         } finally {
-            loading.value = false;
+            if (requestId === latestRequestId) {
+                loading.value = false;
+            }
         }
     };
 
@@ -53,13 +82,23 @@ export const useTransactionStore = defineStore('transaction', () => {
         transactions.value = transactions.value.filter((transaction) => transaction.id !== id);
     };
 
+    const resetState = () => {
+        latestRequestId++;
+        transactions.value = [];
+        pagination.value = createDefaultPagination();
+        error.value = null;
+        loading.value = false;
+    };
+
     return {
         transactions,
         pagination,
         loading,
+        error,
         fetchTransactions,
         createTransaction,
         updateTransaction,
         deleteTransaction,
+        resetState,
     };
 });

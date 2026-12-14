@@ -1,19 +1,32 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
-import { createShortcutApi, deleteShortcutApi, listShortcutsApi, updateShortcutApi } from '../api/shortcut';
+import {
+    createShortcutApi,
+    deleteShortcutApi,
+    listShortcutsApi,
+    updateShortcutApi,
+} from '../api/shortcut';
 
 export const useShortcutStore = defineStore('shortcut', () => {
     const shortcuts = ref([]);
     const loading = ref(false);
 
+    let latestRequestId = 0;
+
     const fetchShortcuts = async () => {
+        const requestId = ++latestRequestId;
         loading.value = true;
 
         try {
             const { data } = await listShortcutsApi();
+            if (requestId !== latestRequestId) {
+                return;
+            }
             shortcuts.value = data;
         } finally {
-            loading.value = false;
+            if (requestId === latestRequestId) {
+                loading.value = false;
+            }
         }
     };
 
@@ -37,6 +50,12 @@ export const useShortcutStore = defineStore('shortcut', () => {
         shortcuts.value = shortcuts.value.filter((shortcut) => shortcut.id !== id);
     };
 
+    const resetState = () => {
+        latestRequestId++;
+        shortcuts.value = [];
+        loading.value = false;
+    };
+
     return {
         shortcuts,
         loading,
@@ -44,5 +63,6 @@ export const useShortcutStore = defineStore('shortcut', () => {
         createShortcut,
         updateShortcut,
         deleteShortcut,
+        resetState,
     };
 });

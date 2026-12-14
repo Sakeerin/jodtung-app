@@ -3,34 +3,72 @@ import { defineStore } from 'pinia';
 import { getChartApi, getRecentApi, getSummaryApi } from '../api/dashboard';
 
 export const useDashboardStore = defineStore('dashboard', () => {
+    const period = ref('summary_month');
     const summary = ref(null);
     const chart = ref(null);
     const recent = ref([]);
     const loading = ref(false);
+    const error = ref(null);
 
-    const fetchDashboard = async (period) => {
+    let latestRequestId = 0;
+
+    const fetchDashboard = async (nextPeriod = period.value) => {
+        const activePeriod = nextPeriod || period.value || 'summary_month';
+        period.value = activePeriod;
+
+        const requestId = ++latestRequestId;
         loading.value = true;
+        error.value = null;
 
         try {
-            const [{ data: summaryData }, { data: chartData }, { data: recentData }] = await Promise.all([
-                getSummaryApi(period),
-                getChartApi(period),
-                getRecentApi(10),
-            ]);
+            const [{ data: summaryData }, { data: chartData }, { data: recentData }] =
+                await Promise.all([
+                    getSummaryApi(activePeriod),
+                    getChartApi(activePeriod),
+                    getRecentApi(10),
+                ]);
+
+            if (requestId !== latestRequestId) {
+                return;
+            }
 
             summary.value = summaryData;
             chart.value = chartData;
             recent.value = recentData;
+        } catch (err) {
+            if (requestId !== latestRequestId) {
+                return;
+            }
+
+            error.value =
+                err.response?.data?.message ||
+                err.userMessage ||
+                'ไม่สามารถโหลดข้อมูลภาพรวมได้';
         } finally {
-            loading.value = false;
+            if (requestId === latestRequestId) {
+                loading.value = false;
+            }
         }
     };
 
+    const resetState = () => {
+        latestRequestId++;
+        period.value = 'summary_month';
+        summary.value = null;
+        chart.value = null;
+        recent.value = [];
+        error.value = null;
+        loading.value = false;
+    };
+
     return {
+        period,
         summary,
         chart,
         recent,
         loading,
+        error,
         fetchDashboard,
+        resetState,
     };
 });

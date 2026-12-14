@@ -12,20 +12,46 @@ const { formatCurrency } = useCurrency();
 </script>
 
 <template>
-    <section class="jt-grid mb-4 md:grid-cols-3">
-        <article class="jt-card p-4">
-            <p class="text-sm text-slate-500">รายรับ</p>
-            <p class="mt-2 text-2xl font-semibold text-green-700">{{ formatCurrency(summary.totalIncome) }}</p>
-        </article>
-        <article class="jt-card p-4">
-            <p class="text-sm text-slate-500">รายจ่าย</p>
-            <p class="mt-2 text-2xl font-semibold text-red-600">{{ formatCurrency(summary.totalExpense) }}</p>
-        </article>
-        <article class="jt-card p-4">
-            <p class="text-sm text-slate-500">คงเหลือ</p>
-            <p class="mt-2 text-2xl font-semibold" :class="summary.balance >= 0 ? 'text-emerald-700' : 'text-red-700'">
-                {{ formatCurrency(summary.balance) }}
-            </p>
-        </article>
+    <section class="mb-4">
+        <div
+            v-if="summary.periodDetail || summary.periodLabel"
+            class="mb-2 flex flex-wrap items-center justify-between gap-1 px-1 text-xs text-muted"
+        >
+            <span v-if="summary.periodLabel" class="font-medium">{{ summary.periodLabel }}</span>
+            <span v-if="summary.periodDetail">{{ summary.periodDetail }}</span>
+        </div>
+
+        <div class="jt-grid md:grid-cols-3">
+            <article class="jt-card min-w-0 p-4">
+                <p class="text-sm text-muted">รายรับ</p>
+                <p
+                    class="jt-money mt-2 truncate text-2xl font-semibold text-income"
+                    :title="formatCurrency(summary.totalIncome)"
+                >
+                    {{ formatCurrency(summary.totalIncome) }}
+                </p>
+            </article>
+
+            <article class="jt-card min-w-0 p-4">
+                <p class="text-sm text-muted">รายจ่าย</p>
+                <p
+                    class="jt-money mt-2 truncate text-2xl font-semibold text-expense"
+                    :title="formatCurrency(summary.totalExpense)"
+                >
+                    {{ formatCurrency(summary.totalExpense) }}
+                </p>
+            </article>
+
+            <article class="jt-card min-w-0 p-4">
+                <p class="text-sm text-muted">คงเหลือ</p>
+                <p
+                    class="jt-money mt-2 truncate text-2xl font-semibold"
+                    :class="Number(summary.balance) >= 0 ? 'text-income' : 'text-expense'"
+                    :title="formatCurrency(summary.balance)"
+                >
+                    {{ formatCurrency(summary.balance) }}
+                </p>
+            </article>
+        </div>
     </section>
 </template>

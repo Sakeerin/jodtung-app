@@ -7,25 +7,58 @@ import {
     logoutApi,
     registerApi,
 } from '../api/auth';
+import { useDashboardStore } from './dashboard';
+import { useShortcutStore } from './shortcut';
+import { useTransactionStore } from './transaction';
+
+const TOKEN_STORAGE_KEY = 'jodtung_token';
+const WELCOME_CODE_STORAGE_KEY = 'jodtung_welcome_line_code';
 
 export const useAuthStore = defineStore('auth', () => {
-    const token = ref(localStorage.getItem('jodtung_token'));
+    const token = ref(localStorage.getItem(TOKEN_STORAGE_KEY));
     const user = ref(null);
     const loading = ref(false);
     const userFetchAttempted = ref(false);
+    const onboardingConnectionCode = ref(
+        sessionStorage.getItem(WELCOME_CODE_STORAGE_KEY) || ''
+    );
 
     const isAuthenticated = computed(() => Boolean(token.value));
 
     const persistToken = (nextToken) => {
         token.value = nextToken;
-        localStorage.setItem('jodtung_token', nextToken);
+        localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
+    };
+
+    const setOnboardingConnectionCode = (code) => {
+        const normalized = code ? String(code) : '';
+        onboardingConnectionCode.value = normalized;
+
+        if (normalized) {
+            sessionStorage.setItem(WELCOME_CODE_STORAGE_KEY, normalized);
+        } else {
+            sessionStorage.removeItem(WELCOME_CODE_STORAGE_KEY);
+        }
+    };
+
+    const clearOnboardingConnectionCode = () => {
+        onboardingConnectionCode.value = '';
+        sessionStorage.removeItem(WELCOME_CODE_STORAGE_KEY);
+    };
+
+    const resetDomainStores = () => {
+        useDashboardStore().resetState();
+        useTransactionStore().resetState();
+        useShortcutStore().resetState();
     };
 
     const clearSession = () => {
         token.value = null;
         user.value = null;
         userFetchAttempted.value = false;
-        localStorage.removeItem('jodtung_token');
+        localStorage.removeItem(TOKEN_STORAGE_KEY);
+        clearOnboardingConnectionCode();
+        resetDomainStores();
     };
 
     const fetchCurrentUser = async () => {
@@ -45,6 +78,8 @@ export const useAuthStore = defineStore('auth', () => {
 
         try {
             const { data } = await loginApi(credentials);
+            resetDomainStores();
+            clearOnboardingConnectionCode();
             persistToken(data.data.token);
             user.value = data.data.user;
             userFetchAttempted.value = true;
@@ -59,9 +94,11 @@ export const useAuthStore = defineStore('auth', () => {
 
         try {
             const { data } = await registerApi(payload);
+            resetDomainStores();
             persistToken(data.data.token);
             user.value = data.data.user;
             userFetchAttempted.value = true;
+            setOnboardingConnectionCode(data?.data?.connection_code || '');
             return data;
         } finally {
             loading.value = false;
@@ -73,6 +110,8 @@ export const useAuthStore = defineStore('auth', () => {
 
         try {
             const { data } = await lineAutoLoginApi(lineToken);
+            resetDomainStores();
+            clearOnboardingConnectionCode();
             persistToken(data.data.token);
             user.value = data.data.user;
             userFetchAttempted.value = true;
@@ -83,11 +122,16 @@ export const useAuthStore = defineStore('auth', () => {
     };
 
     const logout = async () => {
+        loading.value = true;
+
         try {
             if (token.value) {
                 await logoutApi();
             }
+        } catch {
+            // Always clear local session even if token is already expired or offline
         } finally {
+            loading.value = false;
             clearSession();
         }
     };
@@ -97,7 +141,10 @@ export const useAuthStore = defineStore('auth', () => {
         user,
         loading,
         userFetchAttempted,
+        onboardingConnectionCode,
         isAuthenticated,
+        setOnboardingConnectionCode,
+        clearOnboardingConnectionCode,
         clearSession,
         fetchCurrentUser,
         login,
