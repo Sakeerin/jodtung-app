@@ -1,5 +1,6 @@
 <script setup>
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
+import { Sparkles } from 'lucide-vue-next';
 import ShortcutForm from '../components/shortcuts/ShortcutForm.vue';
 import ShortcutList from '../components/shortcuts/ShortcutList.vue';
 import SkeletonBlock from '../components/ui/SkeletonBlock.vue';
@@ -15,7 +16,69 @@ const formRef = ref(null);
 const editingShortcut = ref(null);
 const loading = ref(true);
 const submitting = ref(false);
+const addingPresetKeyword = ref('');
 const formErrors = ref({});
+
+const STARTER_PRESETS = [
+    { keyword: 'กาแฟ', emoji: '☕', type: 'expense', matchTerms: ['กาแฟ', 'เครื่องดื่ม', 'อาหาร'] },
+    { keyword: 'ข้าวเที่ยง', emoji: '🍱', type: 'expense', matchTerms: ['อาหาร', 'ข้าว', 'กิน'] },
+    { keyword: 'เดินทาง', emoji: '🚕', type: 'expense', matchTerms: ['เดินทาง', 'รถ', 'ขนส่ง'] },
+    { keyword: 'เงินเดือน', emoji: '💰', type: 'income', matchTerms: ['เงินเดือน', 'รายได้', 'รายรับ'] },
+];
+
+const existingKeywords = computed(
+    () => new Set(shortcutStore.shortcuts.map((item) => String(item.keyword || '').trim().toLowerCase())),
+);
+
+const isPresetAdded = (keyword) => existingKeywords.value.has(keyword.trim().toLowerCase());
+
+const findClosestCategory = (preset) => {
+    const candidates = categoryStore.getByType(preset.type);
+    if (!candidates.length) {
+        return null;
+    }
+
+    for (const term of preset.matchTerms) {
+        const matched = candidates.find((category) => category.name?.includes(term));
+        if (matched) {
+            return matched;
+        }
+    }
+
+    return candidates[0];
+};
+
+const onAddPreset = async (preset) => {
+    if (addingPresetKeyword.value || isPresetAdded(preset.keyword)) {
+        return;
+    }
+
+    const matchedCategory = findClosestCategory(preset);
+    if (!matchedCategory) {
+        uiStore.toastError('ยังไม่มีหมวดหมู่สำหรับสร้างคำสั่งลัดนี้');
+        return;
+    }
+
+    addingPresetKeyword.value = preset.keyword;
+    try {
+        await shortcutStore.createShortcut({
+            keyword: preset.keyword,
+            emoji: preset.emoji,
+            type: preset.type,
+            category_id: matchedCategory.id,
+        });
+        uiStore.toastSuccess(`เพิ่มคำสั่งลัด "${preset.keyword}" แล้ว`);
+    } catch (error) {
+        uiStore.toastError(
+            error.response?.data?.error ||
+                error.response?.data?.message ||
+                error.userMessage ||
+                'ไม่สามารถเพิ่มคำสั่งลัดแนะนำได้',
+        );
+    } finally {
+        addingPresetKeyword.value = '';
+    }
+};
 
 const extractFieldErrors = (error) => {
     const rawErrors = error?.response?.data?.errors;
@@ -154,6 +217,38 @@ onMounted(fetchPageData);
         </div>
 
         <template v-else>
+            <div class="jt-card mb-4 p-4">
+                <div class="mb-2.5 flex items-center gap-1.5">
+                    <Sparkles class="h-4 w-4 text-moss" aria-hidden="true" />
+                    <h2 class="text-sm font-semibold text-ink">คำสั่งลัดแนะนำ — กดเพิ่มได้ทันที</h2>
+                </div>
+
+                <div class="flex flex-wrap gap-2">
+                    <button
+                        v-for="preset in STARTER_PRESETS"
+                        :key="preset.keyword"
+                        type="button"
+                        class="inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:cursor-default"
+                        :class="
+                            isPresetAdded(preset.keyword)
+                                ? 'border-emerald-200 bg-leaf-soft/70 text-moss'
+                                : 'border-emerald-200 bg-white text-ink hover:border-moss hover:bg-emerald-50/70'
+                        "
+                        :disabled="isPresetAdded(preset.keyword) || addingPresetKeyword === preset.keyword"
+                        @click="onAddPreset(preset)"
+                    >
+                        <span aria-hidden="true">{{ preset.emoji }}</span>
+                        <span>{{ preset.keyword }}</span>
+                        <span v-if="isPresetAdded(preset.keyword)" class="font-semibold text-moss">
+                            เพิ่มแล้ว ✓
+                        </span>
+                        <span v-else-if="addingPresetKeyword === preset.keyword" class="text-muted">
+                            กำลังเพิ่ม...
+                        </span>
+                    </button>
+                </div>
+            </div>
+
             <ShortcutForm
                 ref="formRef"
                 :categories="categoryStore.categories"

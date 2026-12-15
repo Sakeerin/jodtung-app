@@ -1,9 +1,10 @@
 <script setup>
 import { computed, reactive, watch } from 'vue';
+import { MessageCircle } from 'lucide-vue-next';
 
 const props = defineProps({
     categories: {
-        type: Object,
+        type: [Array, Object],
         required: true,
     },
     initialValue: {
@@ -29,7 +30,23 @@ const form = reactive({
     category_id: '',
 });
 
-const categoryOptions = computed(() => props.categories?.[form.type] ?? []);
+const categoryOptions = computed(() => {
+    if (Array.isArray(props.categories)) {
+        return props.categories.filter((category) => category.type === form.type);
+    }
+    return props.categories?.[form.type] ?? [];
+});
+
+const selectedCategory = computed(() =>
+    categoryOptions.value.find((category) => String(category.id) === String(form.category_id)) ?? null,
+);
+
+const selectedCategoryLabel = computed(() => {
+    if (!selectedCategory.value) {
+        return 'ยังไม่เลือกหมวดหมู่';
+    }
+    return `${selectedCategory.value.emoji ? `${selectedCategory.value.emoji} ` : ''}${selectedCategory.value.name}`;
+});
 
 const fieldError = (field) => {
     const err = props.errors?.[field];
@@ -176,6 +193,27 @@ defineExpose({ resetForm });
                     </option>
                 </select>
                 <p v-if="fieldError('category_id')" class="jt-field-error">{{ fieldError('category_id') }}</p>
+            </div>
+        </div>
+
+        <div class="rounded-2xl border border-[#c7dcce] bg-[#eef5f0] p-3.5" aria-label="ตัวอย่างแชท LINE">
+            <div class="mb-2.5 flex items-center gap-1.5 text-xs font-semibold text-moss">
+                <MessageCircle class="h-3.5 w-3.5" aria-hidden="true" />
+                <span>ตัวอย่างแชท LINE</span>
+            </div>
+
+            <div class="space-y-2">
+                <div class="flex justify-end">
+                    <div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-[#8de055] px-3 py-1.5 text-sm font-medium text-[#173317] shadow-xs">
+                        {{ form.keyword.trim() || 'กาแฟ' }} 65
+                    </div>
+                </div>
+
+                <div class="flex justify-start">
+                    <div class="max-w-[90%] rounded-2xl rounded-tl-sm border border-emerald-100 bg-white px-3 py-2 text-xs text-ink shadow-xs">
+                        บันทึก{{ form.type === 'income' ? 'รายรับ' : 'รายจ่าย' }} ฿65.00 • หมวด {{ selectedCategoryLabel }}
+                    </div>
+                </div>
             </div>
         </div>
 

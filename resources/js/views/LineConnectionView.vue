@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import {
     disconnectLineApi,
@@ -35,6 +35,12 @@ const generatedCode = ref(
         : ''
 );
 const generatedExpiresAt = ref('');
+const justConnected = ref(false);
+const isPolling = ref(false);
+
+let pollIntervalId = null;
+let visibilityListenerAttached = false;
+let pollInFlight = false;
 
 const LINE_ERROR_MAP = {
     'LINE account already connected': 'บัญชีนี้เชื่อมต่อกับ LINE อยู่แล้ว',
@@ -53,6 +59,86 @@ const resolveThaiError = (error, fallbackMessage) => {
     }
     return error.userMessage || fallbackMessage;
 };
+
+const stopPolling = () => {
+    if (pollIntervalId !== null) {
+        window.clearInterval(pollIntervalId);
+        pollIntervalId = null;
+    }
+
+    if (visibilityListenerAttached) {
+        document.removeEventListener('visibilitychange', handleVisibilityChange);
+        visibilityListenerAttached = false;
+    }
+
+    isPolling.value = false;
+};
+
+const pollStatus = async () => {
+    if (pollInFlight || !generatedCode.value || status.value.is_connected) {
+        return;
+    }
+
+    pollInFlight = true;
+    try {
+        const { data } = await getLineConnectionStatusApi();
+        if (data.is_connected) {
+            stopPolling();
+            status.value = data;
+            generatedCode.value = '';
+            generatedExpiresAt.value = '';
+            authStore.clearOnboardingConnectionCode();
+            if (authStore.user) {
+                authStore.user.has_line_connection = true;
+            }
+            justConnected.value = true;
+            uiStore.toastSuccess('เชื่อมต่อบัญชี LINE สำเร็จแล้ว!');
+        }
+    } catch {
+        // Silent background poll; transient errors will retry on next tick or visibility change
+    } finally {
+        pollInFlight = false;
+    }
+};
+
+function handleVisibilityChange() {
+    if (!document.hidden) {
+        pollStatus();
+    }
+}
+
+const startPolling = () => {
+    if (!generatedCode.value || status.value.is_connected) {
+        stopPolling();
+        return;
+    }
+
+    if (pollIntervalId === null) {
+        pollIntervalId = window.setInterval(() => {
+            if (!document.hidden) {
+                pollStatus();
+            }
+        }, 4000);
+    }
+
+    if (!visibilityListenerAttached) {
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        visibilityListenerAttached = true;
+    }
+
+    isPolling.value = true;
+};
+
+watch(
+    [generatedCode, () => status.value.is_connected],
+    ([code, connected]) => {
+        if (code && !connected) {
+            startPolling();
+        } else {
+            stopPolling();
+        }
+    }
+);
 
 const fetchStatus = async () => {
     loading.value = true;
@@ -88,6 +174,7 @@ const fetchStatus = async () => {
 
 const generateCode = async () => {
     generating.value = true;
+    justConnected.value = false;
 
     try {
         const { data } = await generateLineConnectionCodeApi();
@@ -100,6 +187,7 @@ const generateCode = async () => {
             authStore.setOnboardingConnectionCode(data.connection_code);
         }
 
+        startPolling();
         uiStore.toastSuccess('สร้างรหัสเชื่อมต่อใหม่แล้ว');
     } catch (error) {
         uiStore.toastError(
@@ -112,10 +200,15 @@ const generateCode = async () => {
 
 const disconnect = async () => {
     disconnecting.value = true;
+    stopPolling();
+    justConnected.value = false;
 
     try {
         await disconnectLineApi();
         authStore.clearOnboardingConnectionCode();
+        if (authStore.user) {
+            authStore.user.has_line_connection = false;
+        }
         await fetchStatus();
         uiStore.toastSuccess('ยกเลิกการเชื่อมต่อ LINE สำเร็จ');
     } catch (error) {
@@ -128,6 +221,7 @@ const disconnect = async () => {
 };
 
 onMounted(fetchStatus);
+onUnmounted(stopPolling);
 </script>
 
 <template>
@@ -185,6 +279,17 @@ onMounted(fetchStatus);
                 </div>
             </div>
 
+            <div
+                v-if="justConnected && status.is_connected"
+                role="status"
+                aria-live="polite"
+                class="jt-card border-emerald-300 bg-emerald-50 p-4 text-emerald-900"
+            >
+                <p class="font-semibold">
+                    เชื่อมต่อบัญชี LINE สำเร็จแล้ว! 🎉 คุณสามารถพิมพ์รายรับ-รายจ่ายในแชท LINE ได้ทันที
+                </p>
+            </div>
+
             <ConnectionStatus
                 :status="status"
                 :loading="disconnecting"
@@ -196,7 +301,9 @@ onMounted(fetchStatus);
                 :code="generatedCode"
                 :expires-at="generatedExpiresAt"
                 :loading="generating"
+                :polling="isPolling"
                 @generate="generateCode"
+                @expired="stopPolling"
             />
         </template>
     </section>

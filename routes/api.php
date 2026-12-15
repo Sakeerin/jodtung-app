@@ -2,9 +2,11 @@
 
 use App\Http\Controllers\Api\CategoryController;
 use App\Http\Controllers\Api\DashboardController;
+use App\Http\Controllers\Api\GroupController;
 use App\Http\Controllers\Api\LineConnectionController;
 use App\Http\Controllers\Api\ShortcutController;
 use App\Http\Controllers\Api\TransactionController;
+use App\Http\Controllers\Auth\LiffLoginController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\Auth\RegisterController;
 use App\Http\Controllers\Auth\LineAutoLoginController;
@@ -39,6 +41,7 @@ Route::post('/line/webhook', [WebhookController::class, 'handle'])
 Route::middleware('throttle:10,1')->group(function () {
     Route::post('/auth/register', [RegisterController::class, 'register']);
     Route::post('/auth/login',    [LoginController::class,    'login']);
+    Route::post('/auth/liff-login', [LiffLoginController::class, 'login']);
     Route::get('/auth/line-auto-login', [LineAutoLoginController::class, 'login']);
 });
 
@@ -47,10 +50,11 @@ Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
     Route::post('/auth/logout', [LoginController::class, 'logout']);
     Route::get('/auth/user',    [LoginController::class, 'user']);
 
-    // LINE Connection
+    // LINE Connection & Groups
     Route::get('/line/connection',     [LineConnectionController::class, 'status']);
     Route::post('/line/generate-code', [LineConnectionController::class, 'generateCode']);
     Route::delete('/line/disconnect',  [LineConnectionController::class, 'disconnect']);
+    Route::get('/groups',              [GroupController::class, 'index']);
 
     // Transactions
     Route::apiResource('/transactions', TransactionController::class);

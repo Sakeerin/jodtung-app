@@ -1,6 +1,7 @@
 import { ref } from 'vue';
 import { defineStore } from 'pinia';
 import { getChartApi, getRecentApi, getSummaryApi } from '../api/dashboard';
+import { useGroupStore } from './group';
 
 export const useDashboardStore = defineStore('dashboard', () => {
     const period = ref('summary_month');
@@ -21,11 +22,12 @@ export const useDashboardStore = defineStore('dashboard', () => {
         error.value = null;
 
         try {
+            const groupId = useGroupStore().activeGroupId;
             const [{ data: summaryData }, { data: chartData }, { data: recentData }] =
                 await Promise.all([
-                    getSummaryApi(activePeriod),
-                    getChartApi(activePeriod),
-                    getRecentApi(10),
+                    getSummaryApi(activePeriod, groupId),
+                    getChartApi(activePeriod, groupId),
+                    getRecentApi(10, groupId),
                 ]);
 
             if (requestId !== latestRequestId) {

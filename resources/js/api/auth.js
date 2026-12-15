@@ -6,3 +6,5 @@ export const getCurrentUserApi = () => apiClient.get('/auth/user');
 export const logoutApi = () => apiClient.post('/auth/logout');
 export const lineAutoLoginApi = (token) =>
     apiClient.get('/auth/line-auto-login', { params: { token } });
+export const liffLoginApi = (idToken) =>
+    apiClient.post('/auth/liff-login', { id_token: idToken });

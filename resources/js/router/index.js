@@ -26,6 +26,12 @@ const routes = [
         meta: { requiresAuth: true, title: 'คำสั่งลัด' },
     },
     {
+        path: '/categories',
+        name: 'categories',
+        component: () => import('../views/CategoriesView.vue'),
+        meta: { requiresAuth: true, title: 'จัดการหมวดหมู่' },
+    },
+    {
         path: '/line-connection',
         component: () => import('../views/LineConnectionView.vue'),
         meta: { requiresAuth: true, title: 'เชื่อมต่อ LINE' },

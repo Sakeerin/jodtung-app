@@ -6,6 +6,7 @@ import {
     listTransactionsApi,
     updateTransactionApi,
 } from '../api/transaction';
+import { useGroupStore } from './group';
 import { useUiStore } from './ui';
 
 const createDefaultPagination = () => ({
@@ -29,7 +30,12 @@ export const useTransactionStore = defineStore('transaction', () => {
         error.value = null;
 
         try {
-            const { data } = await listTransactionsApi(params);
+            const groupId = useGroupStore().activeGroupId;
+            const queryParams =
+                groupId != null && params.group_id === undefined
+                    ? { ...params, group_id: groupId }
+                    : params;
+            const { data } = await listTransactionsApi(queryParams);
 
             if (requestId !== latestRequestId) {
                 return;
@@ -64,7 +70,12 @@ export const useTransactionStore = defineStore('transaction', () => {
     };
 
     const createTransaction = async (payload) => {
-        const { data } = await createTransactionApi(payload);
+        const groupId = useGroupStore().activeGroupId;
+        const body =
+            groupId != null && payload?.group_id === undefined
+                ? { ...payload, group_id: groupId }
+                : payload;
+        const { data } = await createTransactionApi(body);
         return data;
     };
 

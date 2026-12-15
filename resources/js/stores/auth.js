@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { defineStore } from 'pinia';
 import {
     getCurrentUserApi,
+    liffLoginApi,
     lineAutoLoginApi,
     loginApi,
     logoutApi,
@@ -9,6 +10,7 @@ import {
 } from '../api/auth';
 import { useCategoryStore } from './category';
 import { useDashboardStore } from './dashboard';
+import { useGroupStore } from './group';
 import { useShortcutStore } from './shortcut';
 import { useTransactionStore } from './transaction';
 
@@ -52,6 +54,7 @@ export const useAuthStore = defineStore('auth', () => {
         useTransactionStore().resetState();
         useShortcutStore().resetState();
         useCategoryStore().resetState();
+        useGroupStore().resetState();
     };
 
     const clearSession = () => {
@@ -123,6 +126,22 @@ export const useAuthStore = defineStore('auth', () => {
         }
     };
 
+    const loginWithLiff = async (idToken) => {
+        loading.value = true;
+
+        try {
+            const { data } = await liffLoginApi(idToken);
+            resetDomainStores();
+            clearOnboardingConnectionCode();
+            persistToken(data.data.token);
+            user.value = data.data.user;
+            userFetchAttempted.value = true;
+            return data;
+        } finally {
+            loading.value = false;
+        }
+    };
+
     const logout = async () => {
         loading.value = true;
 
@@ -152,6 +171,7 @@ export const useAuthStore = defineStore('auth', () => {
         login,
         register,
         autoLoginFromLine,
+        loginWithLiff,
         logout,
     };
 });
